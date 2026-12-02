@@ -13,6 +13,8 @@ from e_workbench.models.signal import CommitSignal, PackageSignal, RepositorySig
 class HostPort(Protocol):
     """A code host: repositories, their files and commits."""
 
+    ##### PUBLIC #####
+
     async def repository(self, slug: str) -> RepositorySignal | None: ...
 
     async def file(self, slug: str, path: str) -> str | None: ...
@@ -44,6 +46,8 @@ class AdvisoryPort(Protocol):
 class TrackerPort(Protocol):
     """An issue tracker: open issues by label, one pull request by branch, the operations that change them."""
 
+    ##### PUBLIC #####
+
     async def issues(self, slug: str, label: str) -> tuple[Issue, ...]: ...
 
     async def open_issues(self, slug: str) -> tuple[Issue, ...]: ...
@@ -60,6 +64,8 @@ class TrackerPort(Protocol):
 @runtime_checkable
 class WorkspacePort(Protocol):
     """A checkout of the target repository: tools run in it, verified changes commit and push."""
+
+    ##### PUBLIC #####
 
     async def checkout(self, slug: str) -> None: ...
 

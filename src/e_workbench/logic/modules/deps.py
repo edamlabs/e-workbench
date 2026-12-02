@@ -23,6 +23,12 @@ from e_workbench.ops.url import Url
 MODULE: Final = "deps"
 GONE_STATUSES: Final = frozenset({"archived", "quarantined", "deprecated"})
 LISTED: Final = 5
+ADVISORY_VERDICTS: Final[Mapping[tuple[KindPackage, bool], Verdict]] = {
+    (KindPackage.UNMAINTAINED, True): Verdict.WATCH,
+    (KindPackage.UNMAINTAINED, False): Verdict.WATCH,
+    (KindPackage.VULNERABILITY, True): Verdict.ACT,
+    (KindPackage.VULNERABILITY, False): Verdict.ESCALATE,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,12 +76,6 @@ PACKAGE_RULES: Final[tuple[RuleDeps[PackageSignal], ...]] = (
     ),
     RuleDeps("yanked", Verdict.WATCH, lambda s, d, n: s.yanked, lambda s, d: f"latest release {s.version} is yanked"),
 )
-ADVISORY_VERDICTS: Final[Mapping[tuple[KindPackage, bool], Verdict]] = {
-    (KindPackage.UNMAINTAINED, True): Verdict.WATCH,
-    (KindPackage.UNMAINTAINED, False): Verdict.WATCH,
-    (KindPackage.VULNERABILITY, True): Verdict.ACT,
-    (KindPackage.VULNERABILITY, False): Verdict.ESCALATE,
-}
 
 
 class DepsModule:

@@ -34,11 +34,17 @@ class NodeBump:
 class CargoBump:
     """A lockfile-only bump of a crates.io package by cargo."""
 
+    ##### PRIVATE #####
+
     @staticmethod
     def _common_manifest(lockfile: str) -> str:
         """The workspace manifest beside a lockfile: `sub/Cargo.lock` → `sub/Cargo.toml`."""
         directory = str(PurePosixPath(lockfile).parent)
         return "Cargo.toml" if directory == "." else f"{directory}/Cargo.toml"
+
+    ############################################################
+
+    ##### PUBLIC #####
 
     @staticmethod
     def solver(lockfile: str, package: LockedPackage, fix: str) -> tuple[str, ...]:
@@ -70,10 +76,16 @@ class CargoBump:
 class UvBump:
     """A lockfile-only bump of a PyPI package by uv."""
 
+    ##### PRIVATE #####
+
     @staticmethod
     def _common_project(lockfile: str) -> str:
         """The project directory holding a lockfile: `eval/uv.lock` → `eval`, `uv.lock` → `.`."""
         return str(PurePosixPath(lockfile).parent)
+
+    ############################################################
+
+    ##### PUBLIC #####
 
     @staticmethod
     def solver(lockfile: str, package: LockedPackage, fix: str) -> tuple[str, ...]:
