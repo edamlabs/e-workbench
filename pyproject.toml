@@ -51,6 +51,7 @@ lint = [
     "tach>=0.35",
     "validate-pyproject[all]>=0.26",
     "zizmor>=1.25",
+    "e-law[python]>=0.5.7",
 ]
 test = [
     "pytest>=9.1",
@@ -84,6 +85,18 @@ packages = ["src/e_workbench"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src/", "tests/", "fleet/", "README.md"]
+
+##### LAW #####
+[tool.law]
+catalog = ["eager"]
+### labs/ are nested projects with their own pyproject: each is checked from its own root.
+roots = ["src", "tests"]
+
+[[tool.law.exception]]
+rule = "ost.no-init"
+path = "src/e_workbench/__init__.py"
+reason = "the package's beartype import hook, nothing else (tax-py-naming rule 1)"
+approved = "damien (02/12, edamlabs audit)"
 
 ##### LINT #####
 [tool.ruff]
