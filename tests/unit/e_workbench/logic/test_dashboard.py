@@ -60,7 +60,9 @@ async def test_plan_first_run(dashboard: StatusDashboard, report: Report) -> Non
 
 async def test_plan_steady(dashboard: StatusDashboard, report: Report, escalated: FindingReport) -> None:
     status = Issue(1, TITLE, dashboard.render((report,)))
-    incident = Issue(2, "e-workbench · dep: archived", dashboard.plan((report,), (), ())[1].body)  # ty: ignore[unresolved-attribute]
+    created = dashboard.plan((report,), (), ())[1]
+    assert isinstance(created, CreateIssue)
+    incident = Issue(2, "e-workbench · dep: archived", created.body)
     assert dashboard.plan((report,), (status,), (incident,)) == (PinIssue(1),)
 
 
