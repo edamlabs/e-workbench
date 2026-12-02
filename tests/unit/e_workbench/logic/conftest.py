@@ -3,19 +3,56 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from types import TracebackType
+from typing import ClassVar, Self
 
 import pytest
 
-from e_workbench.logic.modules.deps import DepsModule
-from e_workbench.logic.modules.drift import DriftModule
-from e_workbench.logic.modules.security import SecurityModule
-from e_workbench.models.fleet import DepsFleet, FamilyFleet, Fleet, KindFleet, ModuleFleet, SecurityFleet, WatchFleet
-from e_workbench.models.package import AdvisoryPackage, EcosystemPackage, KindPackage, LockedPackage
-from e_workbench.models.signal import CommitSignal, PackageSignal, RepositorySignal
+from e_workbench.logic.modules.supply.deps import DepsModule
+from e_workbench.logic.modules.supply.security import SecurityModule
+from e_workbench.logic.modules.upkeep.drift import DriftModule
+from e_workbench.models.providers.base import Nature, ProviderSpec
+from e_workbench.models.providers.http import (
+    AdvisoryPackage,
+    CommitSignal,
+    EcosystemPackage,
+    KindPackage,
+    LockedPackage,
+    PackageSignal,
+    RepositorySignal,
+)
+from e_workbench.models.shared.fleet import (
+    DepsFleet,
+    FamilyFleet,
+    Fleet,
+    KindFleet,
+    ModuleFleet,
+    SecurityFleet,
+    WatchFleet,
+)
+from e_workbench.ports.providers.base import ProviderPort
+from e_workbench.ports.providers.http import AdvisoryPort, HostPort, RegistryPort, SitePort
+
+
+class FakeProvider(ProviderPort):
+    """The lifecycle every fake provider shares: nothing to open, always healthy."""
+
+    spec: ClassVar[ProviderSpec] = ProviderSpec(name="fake", nature=Nature.DRIVER, capability="fake")
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        return None
+
+    async def health(self) -> bool:
+        return True
 
 
 @dataclass
-class FakeHost:
+class FakeHost(FakeProvider, HostPort):
     """A code host backed by dictionaries."""
 
     repositories: dict[str, RepositorySignal] = field(default_factory=dict)
@@ -44,7 +81,7 @@ class FakeHost:
 
 
 @dataclass
-class FakeRegistry:
+class FakeRegistry(FakeProvider, RegistryPort):
     """A registry backed by a dictionary."""
 
     packages: dict[str, PackageSignal] = field(default_factory=dict)
@@ -54,7 +91,7 @@ class FakeRegistry:
 
 
 @dataclass
-class FakeSite:
+class FakeSite(FakeProvider, SitePort):
     """A deployed site backed by dictionaries; absent texts answer None like a 404."""
 
     statuses: dict[str, int] = field(default_factory=dict)
@@ -71,7 +108,7 @@ class FakeSite:
 
 
 @dataclass
-class FakeAdvisories:
+class FakeAdvisories(FakeProvider, AdvisoryPort):
     """An advisory database returning whatever concerns the queried packages."""
 
     known: tuple[AdvisoryPackage, ...] = ()

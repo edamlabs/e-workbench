@@ -8,26 +8,35 @@ from typing import assert_never
 
 import pytest
 
-from e_workbench.logic.bump import UvBump
-from e_workbench.logic.modules.act import ActModule
-from e_workbench.logic.modules.release import KeyRelease, ReleaseModule, ReleaseStage
-from e_workbench.models.issue import (
+from e_workbench.logic.modules.supply.act import ActStage
+from e_workbench.logic.modules.upkeep.release import KeyRelease, ReleaseModule, ReleaseStage
+from e_workbench.logic.packages.bump import UvBump
+from e_workbench.models.logic import Verdict
+from e_workbench.models.providers.compute import RunOutcome
+from e_workbench.models.providers.http import (
+    AutomergePull,
     CloseIssue,
     CommentIssue,
+    CommitSignal,
     CreateIssue,
+    CreatePull,
     Issue,
+    KindPackage,
     LabelIssue,
+    LockedPackage,
     OperationIssue,
+    OperationPull,
+    PackageSignal,
     PinIssue,
+    Pull,
+    TriagePull,
     UpdateIssue,
+    UpdatePull,
 )
-from e_workbench.models.outcome import RunOutcome
-from e_workbench.models.package import KindPackage, LockedPackage
-from e_workbench.models.pull import AutomergePull, CreatePull, OperationPull, Pull, TriagePull, UpdatePull
-from e_workbench.models.report import FindingReport, Report
-from e_workbench.models.signal import CommitSignal, PackageSignal
-from e_workbench.models.verdict import Verdict
-from tests.unit.e_workbench.logic.conftest import FakeAdvisories, FakeHost
+from e_workbench.models.shared.report import FindingReport, Report
+from e_workbench.ports.providers.compute import WorkspacePort
+from e_workbench.ports.providers.http import TrackerPort
+from tests.unit.e_workbench.logic.conftest import FakeAdvisories, FakeHost, FakeProvider
 
 BRANCH = "e-workbench/act/deps-advisory-vulnerability-urllib3-1-26-0"
 KEY = "deps:advisory:vulnerability:urllib3@1.26.0"
@@ -82,7 +91,7 @@ def commit_at(subject: str, now: datetime, days: int) -> CommitSignal:
 
 
 @dataclass
-class FakeWorkspace:
+class FakeWorkspace(FakeProvider, WorkspacePort):
     """A scripted workspace: `script` answers exact argv, `writes` are the file changes a success applies.
 
     A write of None deletes the file; `commit_returns` forces the answer of commit; both exist so the
@@ -146,7 +155,7 @@ class FakeWorkspace:
 
 
 @dataclass
-class FakeTracker:
+class FakeTracker(FakeProvider, TrackerPort):
     """A tracker of open pull requests; creates answer like the real adapter, automerge included.
 
     `create_forgets` makes a creation vanish: the branch of the act stage that re-reads its own PR.
@@ -234,8 +243,8 @@ def tracker() -> FakeTracker:
 
 
 @pytest.fixture
-def act(workspace: FakeWorkspace, advisories: FakeAdvisories, tracker: FakeTracker) -> ActModule:
-    return ActModule(workspace, advisories, tracker, publish=True)
+def act(workspace: FakeWorkspace, advisories: FakeAdvisories, tracker: FakeTracker) -> ActStage:
+    return ActStage(workspace, advisories, tracker, publish=True)
 
 
 @pytest.fixture

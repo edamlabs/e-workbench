@@ -1,4 +1,4 @@
-# Import contracts: dependencies point inward. (models, ops) ← logic ← (adapters, core) ← cli.
+# Import contracts: dependencies point inward. (models, ops) ← ports ← (logic, providers) ← cli; infra beside.
 source_roots = ["src"]
 exclude = ["tests"]
 forbid_circular_dependencies = true
@@ -21,17 +21,27 @@ path = "e_workbench.ops"
 depends_on = []
 
 [[modules]]
-path = "e_workbench.logic"
-depends_on = ["e_workbench.models", "e_workbench.ops"]
-
-[[modules]]
-path = "e_workbench.adapters"
+path = "e_workbench.infra"
 depends_on = ["e_workbench.models"]
 
 [[modules]]
-path = "e_workbench.core"
-depends_on = ["e_workbench.adapters", "e_workbench.logic"]
+path = "e_workbench.ports"
+depends_on = ["e_workbench.models"]
+
+[[modules]]
+path = "e_workbench.logic"
+depends_on = ["e_workbench.models", "e_workbench.ops", "e_workbench.ports"]
+
+[[modules]]
+path = "e_workbench.providers"
+depends_on = ["e_workbench.models", "e_workbench.ports"]
 
 [[modules]]
 path = "e_workbench.cli"
-depends_on = ["e_workbench.core", "e_workbench.logic", "e_workbench.models"]
+depends_on = [
+    "e_workbench.infra",
+    "e_workbench.logic",
+    "e_workbench.models",
+    "e_workbench.ports",
+    "e_workbench.providers",
+]
