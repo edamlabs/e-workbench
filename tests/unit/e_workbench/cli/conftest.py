@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pytest_httpserver import HTTPServer
 
-from e_workbench.core.settings import Settings
+from e_workbench.infra.settings import Settings
 
 SHA = "c" * 40
 BRANCH = "e-workbench/act/deps-advisory-vulnerability-urllib3-1-26-0"
@@ -85,7 +85,7 @@ def heads(remote: Path) -> str:
 def local_settings(httpserver: HTTPServer, fleet_dir: Path) -> Settings:
     base = httpserver.url_for("").rstrip("/")
     return Settings(
-        github_api=base, pypi_url=base, crates_api=base, osv_api=base, fleet_dir=fleet_dir, github_token=None
+        GITHUB_API=base, PYPI_URL=base, CRATES_API=base, OSV_API=base, FLEET_DIR=fleet_dir, GITHUB_TOKEN=None
     )
 
 
@@ -174,14 +174,14 @@ def act_settings(httpserver: HTTPServer, fleet_dir: Path, origin: Path, tmp_path
     """Settings cloning from the local bare remote into a throwaway workspace."""
     base = httpserver.url_for("").rstrip("/")
     return Settings(
-        github_api=base,
-        pypi_url=base,
-        crates_api=base,
-        osv_api=base,
-        fleet_dir=fleet_dir,
-        github_token=None,
-        work_dir=tmp_path / "work",
-        git_remote=str(origin / "{slug}.git"),
+        GITHUB_API=base,
+        PYPI_URL=base,
+        CRATES_API=base,
+        OSV_API=base,
+        FLEET_DIR=fleet_dir,
+        GITHUB_TOKEN=None,
+        WORK_DIR=tmp_path / "work",
+        GIT_REMOTE=str(origin / "{slug}.git"),
     )
 
 
@@ -281,14 +281,14 @@ def release_origin(tmp_path: Path) -> Path:
 def release_settings(httpserver: HTTPServer, release_fleet_dir: Path, release_origin: Path, tmp_path: Path) -> Settings:
     base = httpserver.url_for("").rstrip("/")
     return Settings(
-        github_api=base,
-        pypi_url=base,
-        crates_api=base,
-        osv_api=base,
-        fleet_dir=release_fleet_dir,
-        github_token=None,
-        work_dir=tmp_path / "work",
-        git_remote=str(release_origin / "{slug}.git"),
+        GITHUB_API=base,
+        PYPI_URL=base,
+        CRATES_API=base,
+        OSV_API=base,
+        FLEET_DIR=release_fleet_dir,
+        GITHUB_TOKEN=None,
+        WORK_DIR=tmp_path / "work",
+        GIT_REMOTE=str(release_origin / "{slug}.git"),
     )
 
 
