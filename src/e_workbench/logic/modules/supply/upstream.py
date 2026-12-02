@@ -41,7 +41,7 @@ class UpstreamModule(ModulePort):
     def _run_finding(engine: EngineFleet, verdict: Verdict, detail: str) -> FindingReport:
         """One parity row of one engine."""
         return FindingReport(
-            key=f"{MODULE}:{engine.name}:parity",
+            key=FindingReport.key_of(MODULE, engine.name, "parity"),
             module=MODULE,
             subject=engine.name,
             check="parity",

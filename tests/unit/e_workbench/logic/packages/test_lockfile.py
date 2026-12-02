@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from e_workbench.logic.packages.lockfile import parse_lockfile
+from e_workbench.logic.packages.lockfile import NamedLockfile
 from e_workbench.models.providers.http import EcosystemPackage, LockedPackage
 
 
@@ -17,9 +17,9 @@ from e_workbench.models.providers.http import EcosystemPackage, LockedPackage
     ids=["uv", "cargo"],
 )
 async def test_parse_lockfile(resources: Path, name: str, expected: tuple[LockedPackage, ...]) -> None:
-    assert parse_lockfile(f"sub/dir/{name}", (resources / name).read_text(encoding="utf-8")) == expected
+    assert NamedLockfile.parse(f"sub/dir/{name}", (resources / name).read_text(encoding="utf-8")) == expected
 
 
 async def test_parse_lockfile_unknown() -> None:
     with pytest.raises(KeyError):
-        parse_lockfile("poetry.lock", "")
+        NamedLockfile.parse("poetry.lock", "")

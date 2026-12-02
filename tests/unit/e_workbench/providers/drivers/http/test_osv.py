@@ -1,4 +1,4 @@
-"""OSV adapter on the wire: batch ids, one detail per advisory, kinds and fixes read as OSV publishes them."""
+"""The OSV driver on the wire: batch ids, one detail per advisory, kinds and fixes read as OSV publishes them."""
 
 import pytest
 from pytest_httpserver import HTTPServer

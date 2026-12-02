@@ -12,7 +12,7 @@ from typing import Final
 
 from e_workbench.logic.modules.ports import ModulePort
 from e_workbench.logic.packages.advisories import GroupAdvisories
-from e_workbench.logic.packages.lockfile import parse_lockfile
+from e_workbench.logic.packages.lockfile import NamedLockfile
 from e_workbench.models.logic import Verdict
 from e_workbench.models.providers.http import (
     AdvisoryPackage,
@@ -111,7 +111,7 @@ class DepsModule(ModulePort):
         """The findings a signal earns under a rule table."""
         return tuple(
             FindingReport(
-                key=f"{MODULE}:{watch.name}:{rule.check}",
+                key=FindingReport.key_of(MODULE, watch.name, rule.check),
                 module=MODULE,
                 subject=watch.name,
                 check=rule.check,
@@ -126,7 +126,7 @@ class DepsModule(ModulePort):
         """A watched repository or package the world no longer answers for."""
         return (
             FindingReport(
-                key=f"{MODULE}:{watch.name}:vanished:{where}",
+                key=FindingReport.key_of(MODULE, watch.name, "vanished", where),
                 module=MODULE,
                 subject=watch.name,
                 check="vanished",
@@ -167,7 +167,7 @@ class DepsModule(ModulePort):
         return (
             (
                 FindingReport(
-                    key=f"{MODULE}:{watch.name}:license:{signal.license}",
+                    key=FindingReport.key_of(MODULE, watch.name, "license", signal.license),
                     module=MODULE,
                     subject=watch.name,
                     check="license",
@@ -186,7 +186,7 @@ class DepsModule(ModulePort):
                 self._run_repository(watch, deps), self._run_package(watch, deps)
             )
         healthy = FindingReport(
-            key=f"{MODULE}:{watch.name}:healthy",
+            key=FindingReport.key_of(MODULE, watch.name, "healthy"),
             module=MODULE,
             subject=watch.name,
             check="health",
@@ -203,7 +203,7 @@ class DepsModule(ModulePort):
                 package
                 for path, text in zip(fleet.deps.lockfiles, texts, strict=True)
                 if text is not None
-                for package in parse_lockfile(path, text)
+                for package in NamedLockfile.parse(path, text)
             )
         )
 
@@ -218,7 +218,7 @@ class DepsModule(ModulePort):
         ids = ", ".join(advisory.id for advisory in advisories[:LISTED]) + (" …" if len(advisories) > LISTED else "")
         what = f"{first.id}: {first.summary}" if len(advisories) == 1 else f"{len(advisories)} advisories: {ids}"
         return FindingReport(
-            key=f"{MODULE}:advisory:{first.kind}:{package.name}@{package.version}",
+            key=FindingReport.key_of(MODULE, "advisory", first.kind, f"{package.name}@{package.version}"),
             module=MODULE,
             subject=f"{package.name} {package.version}",
             check=first.kind,

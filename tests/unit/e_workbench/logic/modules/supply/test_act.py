@@ -1,6 +1,7 @@
 """L1 · act: lockfile-only bumps executed, blocked upstream watched, manifest changes escalated."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -233,7 +234,7 @@ async def test_run_lockfile_vanished(
 async def test_run_skips_without_act_findings(
     act: ActStage, fleet: Fleet, report: Report, workspace: FakeWorkspace, now: object
 ) -> None:
-    quiet = restruct(report, findings=tuple(f for f in report.findings if f.verdict is Verdict.OK))
+    quiet = replace(report, findings=tuple(f for f in report.findings if f.verdict is Verdict.OK))
     assert await act.run(fleet, quiet) == quiet
     assert workspace.checkouts == []
 

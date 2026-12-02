@@ -7,19 +7,17 @@ blocks upstream (watch, with the chain as evidence); the project's own manifest 
 """
 
 import asyncio
-import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Final
 
-from msgspec.structs import replace as restruct
-
 from e_workbench.logic.modules.ports import StagePort
 from e_workbench.logic.modules.supply import deps
+from e_workbench.logic.modules.supply.bank import ActText
 from e_workbench.logic.packages.advisories import GroupAdvisories
 from e_workbench.logic.packages.bump import BUMPERS, ChainBump
-from e_workbench.logic.packages.lockfile import parse_lockfile
+from e_workbench.logic.packages.lockfile import NamedLockfile
 from e_workbench.models.logic import Verdict
 from e_workbench.models.providers.http import (
     AdvisoryPackage,
@@ -32,12 +30,13 @@ from e_workbench.models.providers.http import (
 )
 from e_workbench.models.shared.fleet import Fleet
 from e_workbench.models.shared.report import FindingReport, Report
+from e_workbench.ops.pattern.branch import BranchPattern
+from e_workbench.ops.pattern.marker import MarkerPattern
 from e_workbench.ports.providers.compute import WorkspacePort
 from e_workbench.ports.providers.http import AdvisoryPort, TrackerPort
 
 ### Branch names live in refs and URLs: only this set survives, everything else becomes one dash —
 ### dots go too, so git's `..`, trailing-dot and `.lock` ref rules can never be hit.
-BRANCH_NAME: Final = re.compile(r"[^A-Za-z0-9_-]+")
 EXCERPT: Final = 200
 
 
@@ -67,12 +66,12 @@ class ActStage(StagePort):
     ##### PRIVATE #####
 
     @staticmethod
-    def _task_key(package: LockedPackage) -> str:
+    def _run_package_key(package: LockedPackage) -> str:
         """The finding key the deps module gave this package's vulnerabilities."""
         return f"{deps.MODULE}:advisory:{KindPackage.VULNERABILITY}:{package.name}@{package.version}"
 
     @staticmethod
-    def _tasks_group(
+    def _run_group_tasks(
         group: tuple[AdvisoryPackage, ...], fix: str | None, spots: Mapping[LockedPackage, tuple[str, ...]]
     ) -> tuple[tuple[str, TaskAct], ...]:
         """The per-lockfile tasks of one advisory group; empty when the group has no fix."""
@@ -81,7 +80,7 @@ class ActStage(StagePort):
                 return ()
             case version:
                 package = group[0].package
-                key = ActStage._task_key(package)
+                key = ActStage._run_package_key(package)
                 return tuple((key, TaskAct(lockfile, package, version, group)) for lockfile in spots[package])
 
     async def _run_tasks(self, fleet: Fleet) -> Mapping[str, tuple[TaskAct, ...]]:
@@ -93,7 +92,7 @@ class ActStage(StagePort):
                 (path, package)
                 for path, text in zip(fleet.deps.lockfiles, texts, strict=True)
                 if text is not None
-                for package in parse_lockfile(path, text)
+                for package in NamedLockfile.parse(path, text)
             ),
             key=lambda spot: (spot[1].ecosystem, spot[1].name, spot[1].version),
         )
@@ -107,7 +106,7 @@ class ActStage(StagePort):
                 task
                 for group in grouped.groups()
                 if group[0].kind is KindPackage.VULNERABILITY
-                for task in ActStage._tasks_group(group, grouped.fix(group), spots)
+                for task in ActStage._run_group_tasks(group, grouped.fix(group), spots)
             ),
             key=lambda entry: entry[0],
         )
@@ -129,7 +128,7 @@ class ActStage(StagePort):
             case None:
                 return f"{task.lockfile} vanished after the solver ran"
             case text:
-                packages = parse_lockfile(task.lockfile, text)
+                packages = NamedLockfile.parse(task.lockfile, text)
                 stuck = task.package in packages
                 reached = LockedPackage(task.package.ecosystem, task.package.name, task.fix) in packages
                 return (
@@ -146,7 +145,7 @@ class ActStage(StagePort):
         match chain.walk():
             case ():
                 excerpt = next(iter(reason.splitlines()), reason)[:EXCERPT]
-                return restruct(
+                return replace(
                     finding,
                     verdict=Verdict.ESCALATE,
                     detail=f"{finding.detail}; the solver cannot reach {task.fix}: {excerpt}",
@@ -154,7 +153,7 @@ class ActStage(StagePort):
             case _:
                 manifest = chain.direct()
                 label = "the fix needs a manifest change" if manifest else "blocked upstream"
-                return restruct(
+                return replace(
                     finding,
                     verdict=Verdict.ESCALATE if manifest else Verdict.WATCH,
                     detail=f"{finding.detail}; {label}: {chain.render()}",
@@ -163,7 +162,7 @@ class ActStage(StagePort):
     @staticmethod
     def _run_branch(key: str) -> str:
         """One branch per finding key: a re-run updates its pull request instead of duplicating it."""
-        return f"e-workbench/act/{BRANCH_NAME.sub('-', key).strip('-')}"
+        return f"e-workbench/act/{BranchPattern.slug(key)}"
 
     @staticmethod
     def _run_title(tasks: tuple[TaskAct, ...]) -> str:
@@ -178,12 +177,14 @@ class ActStage(StagePort):
         ids = ", ".join(advisory.id for advisory in first.advisories[: deps.LISTED])
         listed = f"{ids} …" if count > deps.LISTED else ids
         bumps = "".join(f"- `{task.lockfile}` → `{task.fix}`\n" for task in tasks)
-        return (
-            f"<!-- e-workbench:key={key} -->\n"
-            f"`{first.package.name} {first.package.version}` carries {count} "
-            f"{'advisory' if count == 1 else 'advisories'}: {listed}.\n\n"
-            f"Lockfile-only {'bump' if len(tasks) == 1 else 'bumps'}:\n{bumps}\n"
-            f"_Opened by e-workbench; it merges itself when every required check passes._\n"
+        return ActText.PULL.render(
+            marker=MarkerPattern.render(key),
+            package=f"{first.package.name} {first.package.version}",
+            count=count,
+            noun="advisory" if count == 1 else "advisories",
+            listed=listed,
+            bump="bump" if len(tasks) == 1 else "bumps",
+            bumps=bumps,
         )
 
     async def _run_pull(self, slug: str, key: str, tasks: tuple[TaskAct, ...]) -> Pull:
@@ -231,9 +232,9 @@ class ActStage(StagePort):
                     match self._publish:
                         case True:
                             pull = await self._run_pull(slug, key, done)
-                            return restruct(finding, detail=f"{finding.detail} · [PR #{pull.number}]({pull.url})")
+                            return replace(finding, detail=f"{finding.detail} · [PR #{pull.number}]({pull.url})")
                         case False if failed is None:
-                            return restruct(finding, detail=f"{finding.detail} · bump verified (dry run)")
+                            return replace(finding, detail=f"{finding.detail} · bump verified (dry run)")
                         case _:
                             return finding
         finally:
@@ -258,4 +259,4 @@ class ActStage(StagePort):
             for key, group in tasks.items()
             if key in wanted
         }
-        return restruct(report, findings=tuple(acted.get(finding.key, finding) for finding in report.findings))
+        return replace(report, findings=tuple(acted.get(finding.key, finding) for finding in report.findings))

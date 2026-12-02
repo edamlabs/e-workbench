@@ -10,7 +10,7 @@ import pytest
 
 from e_workbench.logic.modules.supply.deps import DepsModule
 from e_workbench.logic.modules.supply.security import SecurityModule
-from e_workbench.logic.modules.upkeep.drift import DriftModule
+from e_workbench.logic.modules.upkeep.drift.module import DriftModule
 from e_workbench.models.providers.base import Nature, ProviderSpec
 from e_workbench.models.providers.http import (
     AdvisoryPackage,

@@ -149,13 +149,7 @@ class ChainBump:
             state: tuple[tuple[NodeBump, ...], int, bool], node: NodeBump
         ) -> tuple[tuple[NodeBump, ...], int, bool]:
             chain, depth, done = state
-            return (
-                state
-                if done or node.depth <= depth
-                else ((*chain, node), node.depth, node.member)
-                if node.depth == depth + 1
-                else state
-            )
+            return ((*chain, node), node.depth, node.member) if not done and node.depth == depth + 1 else state
 
         return reduce(descend, nodes, ((), -1, False))[0]
 

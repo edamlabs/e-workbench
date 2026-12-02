@@ -7,7 +7,6 @@ is the cache across runs, closing itself once the link lives again.
 """
 
 import asyncio
-import re
 from collections.abc import Mapping
 from datetime import datetime
 from http import HTTPStatus
@@ -19,6 +18,7 @@ from e_workbench.models.providers.compute import RunOutcome
 from e_workbench.models.shared.fleet import Fleet
 from e_workbench.models.shared.report import FindingReport, Report
 from e_workbench.ops.parser.semver import PREFIX, SemverParser
+from e_workbench.ops.pattern.link import LinkPattern
 from e_workbench.ports.providers.compute import WorkspacePort
 from e_workbench.ports.providers.http import HostPort, SitePort
 
@@ -29,7 +29,6 @@ CONFIGS: Final = ("mkdocs.yml", "zensical.toml")
 PAGES: Final = ("changelog/", "")
 ### A dead link is a 404 or a 410; anything else that refuses us (403, 429, 5xx) is not dead, just shy.
 DEAD: Final = frozenset({HTTPStatus.NOT_FOUND, HTTPStatus.GONE})
-LINK: Final = re.compile(r"\]\((https?://[^)#\s]+)|<(https?://[^>\s]+)>")
 EXCERPT: Final = 200
 LIMIT: Final = 250
 
@@ -68,7 +67,7 @@ class DocsModule(ModulePort):
     @staticmethod
     def _run_links(text: str) -> tuple[str, ...]:
         """The external links of one markdown page, in document order."""
-        return tuple(markdown or autolink for markdown, autolink in LINK.findall(text))
+        return tuple(markdown or autolink for markdown, autolink in LinkPattern.findall(text))
 
     async def _run_build(self, fleet: Fleet, tree: tuple[str, ...]) -> FindingReport:
         """The strict build in a fresh checkout; a repository without docs config says so."""
@@ -126,7 +125,10 @@ class DocsModule(ModulePort):
             case code if code in DEAD:
                 citing = ", ".join(path for path, text in sources.items() if url in self._run_links(text))
                 return self._run_finding(
-                    "link", Verdict.ESCALATE, f"{url} answers {code}; cited by {citing}", key=f"{MODULE}:link:{url}"
+                    "link",
+                    Verdict.ESCALATE,
+                    f"{url} answers {code}; cited by {citing}",
+                    key=FindingReport.key_of(MODULE, "link", url),
                 )
             case _:
                 ### Live, or shy (403, 429, 5xx): neither is a dead link, and neither fails the run.

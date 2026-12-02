@@ -3,14 +3,14 @@
 Serves 2 entities: cli, logic.
 """
 
+from dataclasses import dataclass
 from datetime import datetime
-
-import msgspec
 
 from e_workbench.models.logic import Verdict
 
 
-class FindingReport(msgspec.Struct, frozen=True, kw_only=True):
+@dataclass(frozen=True, kw_only=True, slots=True)
+class FindingReport:
     """One observed fact and the verdict it earns; `key` identifies the incident across runs."""
 
     key: str
@@ -21,8 +21,14 @@ class FindingReport(msgspec.Struct, frozen=True, kw_only=True):
     detail: str
     url: str | None = None
 
+    @staticmethod
+    def key_of(module: str, *parts: str | int | None) -> str:
+        """The key of an incident: the module, then what singles the finding out, colon-joined."""
+        return ":".join(str(part) for part in (module, *parts))
 
-class Report(msgspec.Struct, frozen=True, kw_only=True):
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class Report:
     """One module on one repository: its findings and when they were observed."""
 
     repo: str

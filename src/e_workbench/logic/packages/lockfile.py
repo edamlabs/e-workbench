@@ -51,6 +51,10 @@ PARSERS: Final[Mapping[str, Callable[[str], tuple[LockedPackage, ...]]]] = Mappi
 )
 
 
-def parse_lockfile(path: str, text: str) -> tuple[LockedPackage, ...]:
-    """Packages pinned by a lockfile, picked by its file name; an unknown name raises KeyError."""
-    return PARSERS[PurePosixPath(path).name](text)
+class NamedLockfile:
+    """A lockfile known by its file name."""
+
+    @staticmethod
+    def parse(path: str, text: str) -> tuple[LockedPackage, ...]:
+        """Packages pinned by a lockfile, picked by its file name; an unknown name raises KeyError."""
+        return PARSERS[PurePosixPath(path).name](text)

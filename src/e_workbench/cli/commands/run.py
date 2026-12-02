@@ -21,9 +21,10 @@ from e_workbench.logic.modules.supply.act import ActStage
 from e_workbench.logic.modules.supply.deps import DepsModule
 from e_workbench.logic.modules.supply.security import SecurityModule
 from e_workbench.logic.modules.supply.upstream import UpstreamModule
-from e_workbench.logic.modules.upkeep.community import CommunityModule, CommunityStage
+from e_workbench.logic.modules.upkeep.community.module import CommunityModule
+from e_workbench.logic.modules.upkeep.community.stage import CommunityStage
 from e_workbench.logic.modules.upkeep.docs import DocsModule
-from e_workbench.logic.modules.upkeep.drift import DriftModule
+from e_workbench.logic.modules.upkeep.drift.module import DriftModule
 from e_workbench.logic.modules.upkeep.release import ReleaseModule, ReleaseStage
 from e_workbench.models.providers.http import OperationIssue
 from e_workbench.models.shared.fleet import Fleet, ModuleFleet
@@ -48,7 +49,7 @@ class RunCommand:
     ##### PRIVATE #####
 
     @staticmethod
-    def _run_table(reports: tuple[Report, ...]) -> Table:
+    def _report_table(reports: tuple[Report, ...]) -> Table:
         """The verdicts as a terminal table, most severe first."""
         table = Table("module", "verdict", "subject", "check", "detail", title=reports[0].repo if reports else None)
         rows = sorted(
@@ -91,7 +92,7 @@ class RunCommand:
         )
 
     @staticmethod
-    def _run_write(report_dir: Path | None, reports: tuple[Report, ...]) -> None:
+    def _report_write(report_dir: Path | None, reports: tuple[Report, ...]) -> None:
         """One `<module>.json` per report in `report_dir`, when one is given."""
         match report_dir:
             case None:
@@ -126,8 +127,8 @@ class RunCommand:
 
     def report(self, report_dir: Path | None, reports: tuple[Report, ...]) -> None:
         """The reports written where asked, and the verdicts shown."""
-        self._run_write(report_dir, reports)
-        Console().print(self._run_table(reports))
+        self._report_write(report_dir, reports)
+        Console().print(self._report_table(reports))
 
 
 def run(

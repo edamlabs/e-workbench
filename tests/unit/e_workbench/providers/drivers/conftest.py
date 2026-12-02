@@ -1,4 +1,4 @@
-"""A real HTTP client against a local server: adapters are tested on the wire, no mocks."""
+"""A real HTTP client against a local server: drivers are tested on the wire, no mocks."""
 
 import subprocess
 from collections.abc import Iterator
@@ -94,7 +94,7 @@ def remote(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def workspace(remote: Path, tmp_path: Path) -> WorkspaceDriver:
-    """An adapter cloning anonymously from the local bare remote."""
+    """A driver cloning anonymously from the local bare remote."""
     return WorkspaceDriver(tmp_path / "work", str(remote / "{slug}.git"), None, timedelta(minutes=1))
 
 

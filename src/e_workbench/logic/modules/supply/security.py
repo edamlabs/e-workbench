@@ -6,7 +6,6 @@ zizmor and gitleaks already run in each project's own hooks; this module checks 
 """
 
 import asyncio
-import re
 from datetime import datetime
 from typing import Final
 
@@ -14,10 +13,10 @@ from e_workbench.logic.modules.ports import ModulePort
 from e_workbench.models.logic import Verdict
 from e_workbench.models.shared.fleet import Fleet
 from e_workbench.models.shared.report import FindingReport, Report
+from e_workbench.ops.pattern.pin import PinPattern
 from e_workbench.ports.providers.http import HostPort
 
 MODULE: Final = "security"
-PIN: Final = re.compile(r"uses:\s*['\"]?([\w.-]+/[\w.-]+)(?:/[^@\s'\"]*)?@([0-9a-f]{40})\b")
 
 
 class SecurityModule(ModulePort):
@@ -40,7 +39,7 @@ class SecurityModule(ModulePort):
             if path.endswith((".yml", ".yaml")) and path.startswith(fleet.security.paths)
         )
         texts = await asyncio.gather(*(self._host.file(fleet.repo, path) for path in paths))
-        return tuple(dict.fromkeys(pin for text in texts if text is not None for pin in PIN.findall(text)))
+        return tuple(dict.fromkeys(pin for text in texts if text is not None for pin in PinPattern.findall(text)))
 
     async def _run_resolve(self, action: str, sha: str) -> tuple[str, str, bool]:
         """Whether the pinned commit exists in the action's repository."""
@@ -50,7 +49,7 @@ class SecurityModule(ModulePort):
     def _run_finding(self, action: str, sha: str, *, exists: bool) -> FindingReport:
         """A resolved pin is OK; a phantom one escalates, it breaks every run that uses it."""
         return FindingReport(
-            key=f"{MODULE}:pin:{action}@{sha}",
+            key=FindingReport.key_of(MODULE, "pin", f"{action}@{sha}"),
             module=MODULE,
             subject=action,
             check="pin",

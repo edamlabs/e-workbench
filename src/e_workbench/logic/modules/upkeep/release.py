@@ -9,22 +9,22 @@ merged release PR is pushed on a later run, and the repository's own tag-driven 
 """
 
 import asyncio
-import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
-from msgspec.structs import replace as restruct
 from packaging.version import Version
 
 from e_workbench.logic.modules.ports import ModulePort, StagePort
+from e_workbench.logic.modules.upkeep.bank import ReleaseText
 from e_workbench.models.logic import Verdict
 from e_workbench.models.providers.http import AutomergePull, CommitSignal, CreatePull, Pull, UpdatePull
 from e_workbench.models.shared.fleet import Fleet, ReleaseFleet
 from e_workbench.models.shared.report import FindingReport, Report
 from e_workbench.ops.parser.changelog import ChangelogParser
 from e_workbench.ops.parser.semver import PREFIX, LevelParser, SemverParser
+from e_workbench.ops.pattern.breaking import BreakingPattern
 from e_workbench.ports.providers.compute import WorkspacePort
 from e_workbench.ports.providers.http import HostPort, TrackerPort
 
@@ -38,7 +38,6 @@ SYNC_LOCKS: Final = (
 )
 SKIPPED: Final = ("chore(release)", "Merge ")
 ### Conventional commits: `feat!:` or `fix(scope)!:` announces a breaking change.
-BREAKING: Final = re.compile(r"^\w+(?:\([^)]*\))?!:")
 BREAKING_SECTION: Final = "breaking"
 FEATURES: Final = ("feat:", "feat(")
 IMMEDIATE: Final = frozenset({"Fixed", "Security"})
@@ -87,7 +86,7 @@ class PlanRelease:
         """The pending decision: the unreleased section's content, its breaking markers, and its age."""
         sections = changelog.sections()
         immediate = bool(IMMEDIATE & sections)
-        breaking = any(BREAKING.match(subject) for subject in subjects) or any(
+        breaking = any(BreakingPattern.match(subject) for subject in subjects) or any(
             BREAKING_SECTION in section.lower() for section in sections
         )
         level = (
@@ -341,20 +340,17 @@ class ReleaseStage(StagePort):
     ##### PRIVATE #####
 
     @staticmethod
-    def _release_manifest(text: str, current: str, version: str) -> str | None:
+    def _run_manifest_text(text: str, current: str, version: str) -> str | None:
         """The manifest with its static version moved; None when it declares no `version = "<current>"`."""
         declared = f'version = "{current}"'
         return text.replace(declared, f'version = "{version}"', 1) if declared in text else None
 
     @staticmethod
-    def _release_body(plan: PlanRelease, changelog: ChangelogParser) -> str:
+    def _run_body(plan: PlanRelease, changelog: ChangelogParser) -> str:
         """The release PR's body: the bump, the curated notes the fold carries, and the engine's marker."""
         notes = changelog.unreleased()
-        return (
-            f"<!-- e-workbench:release:v{plan.next} -->\n"
-            f"{plan.level} release: v{plan.tag} → v{plan.next}.\n\n"
-            f"{'\n'.join(notes)}\n\n"
-            f"_Opened by e-workbench; it merges itself when every required check passes._\n"
+        return ReleaseText.PULL.render(
+            next=str(plan.next), level=str(plan.level), tag=str(plan.tag), notes="\n".join(notes)
         )
 
     async def _run_changelog(self, repo: str) -> str:
@@ -387,9 +383,9 @@ class ReleaseStage(StagePort):
                         match self._publish:
                             case True:
                                 await self._workspace.tag(f"v{version}", sha)
-                                return restruct(finding, detail=f"{finding.detail} · tagged v{version}")
+                                return replace(finding, detail=f"{finding.detail} · tagged v{version}")
                             case _:
-                                return restruct(finding, detail=f"{finding.detail} · tag v{version} ready (dry run)")
+                                return replace(finding, detail=f"{finding.detail} · tag v{version} ready (dry run)")
                     case _:
                         message = f"the release PR of v{version} is no longer merged: nothing to tag"
                         raise RuntimeError(message)
@@ -400,7 +396,7 @@ class ReleaseStage(StagePort):
         bumped = {
             name: moved
             for name, text in zip(MANIFESTS, texts, strict=True)
-            if text is not None and (moved := ReleaseStage._release_manifest(text, current, version)) is not None
+            if text is not None and (moved := ReleaseStage._run_manifest_text(text, current, version)) is not None
         }
         await asyncio.gather(*(self._workspace.write(name, text) for name, text in bumped.items()))
         return frozenset(bumped)
@@ -457,15 +453,15 @@ class ReleaseStage(StagePort):
                 await self._run_locks(await self._run_manifests(current, version))
                 match self._publish:
                     case False:
-                        return restruct(finding, detail=f"{finding.detail} · release prepared (dry run)")
+                        return replace(finding, detail=f"{finding.detail} · release prepared (dry run)")
                     case _:
                         pull = await self._run_pull(
                             fleet.repo,
                             PlanRelease.branch(version),
                             f"chore(release): v{version}",
-                            ReleaseStage._release_body(plan, changelog),
+                            ReleaseStage._run_body(plan, changelog),
                         )
-                        return restruct(finding, detail=f"{finding.detail} · [PR #{pull.number}]({pull.url})")
+                        return replace(finding, detail=f"{finding.detail} · [PR #{pull.number}]({pull.url})")
             case _:
                 ### The world moved between the report and the stage: the next run decides again.
                 return finding
@@ -488,4 +484,4 @@ class ReleaseStage(StagePort):
         """The release report with its act findings carried out: the tag pushed, the release PR opened."""
         wanted = {finding.key: finding for finding in report.findings if finding.verdict is Verdict.ACT}
         carried = {key: await self._run_carry(fleet, key, finding) for key, finding in wanted.items()}
-        return restruct(report, findings=tuple(carried.get(finding.key, finding) for finding in report.findings))
+        return replace(report, findings=tuple(carried.get(finding.key, finding) for finding in report.findings))

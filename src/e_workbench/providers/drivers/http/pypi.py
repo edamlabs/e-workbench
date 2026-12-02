@@ -64,8 +64,9 @@ class PypiDriver(HttpDriver, RegistryPort):
         match release:
             case None:
                 return None
-            case PypiWire(info=info, urls=files):
-                uploads = [entry.upload_time_iso_8601 for entry in files]
+            case wire:
+                info = wire.info
+                uploads = [entry.upload_time_iso_8601 for entry in wire.urls]
                 marker = simple.project_status if simple else None
                 return PackageSignal(
                     name=name,
@@ -74,5 +75,5 @@ class PypiDriver(HttpDriver, RegistryPort):
                     status=marker.status if marker else "active",
                     license=info.license_expression or info.license or None,
                     yanked=bool(info.yanked),
-                    newest=self._package_newest(release),
+                    newest=self._package_newest(wire),
                 )

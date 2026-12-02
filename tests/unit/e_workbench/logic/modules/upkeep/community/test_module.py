@@ -2,24 +2,11 @@
 
 from datetime import datetime, timedelta
 
-import pytest
-
-from e_workbench.logic.modules.upkeep.community import CommunityModule, CommunityStage
+from e_workbench.logic.modules.upkeep.community.module import CommunityModule
 from e_workbench.models.logic import Verdict
-from e_workbench.models.providers.http import Issue, LabelIssue, TriagePull
+from e_workbench.models.providers.http import Issue, TriagePull
 from e_workbench.models.shared.fleet import Fleet
 from tests.unit.e_workbench.logic.modules.conftest import FakeTracker
-
-
-@pytest.fixture
-def community_module(tracker: FakeTracker, now: datetime) -> CommunityModule:
-    return CommunityModule(tracker, now)
-
-
-@pytest.fixture
-def outsider(now: datetime) -> Issue:
-    """A third-party issue, fresh and with a reproduction: only the community label is missing."""
-    return Issue(3, "a bug", "repro inside", author="stranger", association="NONE", updated=now - timedelta(days=1))
 
 
 async def test_run_insiders_untouched(
@@ -182,25 +169,3 @@ async def test_run_ignores_automation(
     assert [(f.check, f.verdict, f.detail) for f in report.findings] == [
         ("open", Verdict.OK, "0 open third-party items, 0 needing triage")
     ]
-
-
-async def test_stage_applies(
-    community_module: CommunityModule, tracker: FakeTracker, fleet: Fleet, now: datetime, outsider: Issue
-) -> None:
-    tracker.open_issues_list = [outsider]
-    report = await community_module.run(fleet)
-    stage = CommunityStage(tracker, now, publish=True)
-    (finding, _) = (await stage.run(fleet, report)).findings
-    assert finding.detail == "labeled community · applied"
-    assert tracker.applied == [LabelIssue(3, add=("community",))]
-
-
-async def test_stage_dry(
-    community_module: CommunityModule, tracker: FakeTracker, fleet: Fleet, now: datetime, outsider: Issue
-) -> None:
-    tracker.open_issues_list = [outsider]
-    report = await community_module.run(fleet)
-    stage = CommunityStage(tracker, now, publish=False)
-    (finding, _) = (await stage.run(fleet, report)).findings
-    assert finding.detail == "labeled community · planned (dry run)"
-    assert tracker.applied == []

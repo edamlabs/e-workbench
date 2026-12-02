@@ -1,4 +1,4 @@
-"""The workspace adapter on real git: clones, tool runs, commits, pushes, restores, credential injection."""
+"""The workspace driver on real git: clones, tool runs, commits, pushes, restores, credential injection."""
 
 import base64
 from datetime import timedelta
@@ -59,9 +59,9 @@ async def test_checkout_replaces(workspace: WorkspaceDriver) -> None:
 
 
 async def test_clone_failure(tmp_path: Path, remote: Path) -> None:
-    adapter = WorkspaceDriver(tmp_path / "work", str(remote / "absent" / "{slug}.git"), None, timedelta(minutes=1))
+    driver = WorkspaceDriver(tmp_path / "work", str(remote / "absent" / "{slug}.git"), None, timedelta(minutes=1))
     with pytest.raises(RuntimeError, match="clone of o/r failed"):
-        await adapter.checkout("o/r")
+        await driver.checkout("o/r")
 
 
 async def test_push_failure(workspace: WorkspaceDriver) -> None:
@@ -98,7 +98,7 @@ async def test_tag_of_unfetched_revision(workspace: WorkspaceDriver) -> None:
 
 
 async def test_timeout(workspace: WorkspaceDriver, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The tool timeout is the adapter's only clock: shrunk here so `sleep 30` dies at once."""
+    """The tool timeout is the driver's only clock: shrunk here so `sleep 30` dies at once."""
     await workspace.checkout("o/r")
     monkeypatch.setattr(workspace, "_timeout", 0.05)
     with pytest.raises(TimeoutError, match="timed out"):
@@ -110,15 +110,21 @@ async def test_remote_token_http(httpserver: HTTPServer, tmp_path: Path) -> None
     httpserver.expect_request("/o/r.git/info/refs").respond_with_data(
         "", status=401, headers={"WWW-Authenticate": 'Basic realm="git"'}
     )
-    adapter = WorkspaceDriver(tmp_path / "work", httpserver.url_for("/{slug}.git"), "sekrit", timedelta(minutes=1))
+    driver = WorkspaceDriver(tmp_path / "work", httpserver.url_for("/{slug}.git"), "sekrit", timedelta(minutes=1))
     with pytest.raises(RuntimeError, match="clone of o/r failed"):
-        await adapter.checkout("o/r")
+        await driver.checkout("o/r")
     expected = f"Basic {base64.b64encode(b'x-access-token:sekrit').decode()}"
     assert expected in [request.headers.get("Authorization") for request, _ in httpserver.log]
 
 
 async def test_remote_token_other_scheme(remote: Path, tmp_path: Path) -> None:
     """A non-http remote keeps its URL: a token has no place in a file path."""
-    adapter = WorkspaceDriver(tmp_path / "work", f"file://{remote}/{{slug}}.git", "sekrit", timedelta(minutes=1))
-    await adapter.checkout("o/r")
-    assert await adapter.read("uv.lock") == "original\n"
+    driver = WorkspaceDriver(tmp_path / "work", f"file://{remote}/{{slug}}.git", "sekrit", timedelta(minutes=1))
+    await driver.checkout("o/r")
+    assert await driver.read("uv.lock") == "original\n"
+
+
+async def test_lifecycle(workspace: WorkspaceDriver) -> None:
+    async with workspace as entered:
+        assert entered is workspace
+        assert await entered.health() is True

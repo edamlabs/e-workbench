@@ -343,3 +343,17 @@ graph's TypedDict schema crosses as `Any` for the same class of checker gap — 
 
 **Rejected.** Keeping a generic `opened[P]` helper (a loose function, the very finding); an arm parameter on the whole
 lifespan (the bench would reopen MCP sessions per arm and lose the shared warm stack); `ty: ignore` (banned).
+
+### 2026-12-02 · The network clients are drivers, JSON is decoded at their border
+
+**Decision.** GitHub, OSV, PyPI, crates.io, the sites and the git workspace live in `providers/drivers/`, each with a
+lifecycle (`async with`, `health`) and a `ProviderSpec`, and meet a capability port of `ports/providers/`. Every
+JSON answer is decoded once, in the driver, into a msgspec `Wire`; the logic receives native dataclasses and never
+touches msgspec (`FindingReport`, `Report` are dataclasses).
+
+**Evidence.** e-law 0.5.7 (`natures.provider-*`, `natures.logic-no-wire`, `symbolon.no-any-field`): work that
+happens outside the process is a driver, not an adapter. The 193 `Any` of the audit were raw `dict[str, Any]`
+documents; the wires name every field the code reads, and an unexpected shape now fails at the border.
+
+**Rejected.** Keeping `adapters/` with `providers/adapters/` (misnames outside-process work); a `Json = Any` alias
+(hides the type it was asked to name).

@@ -2,7 +2,7 @@
 
 import pytest
 
-from e_workbench.logic.modules.upkeep.drift import DriftModule
+from e_workbench.logic.modules.upkeep.drift.module import DriftModule
 from e_workbench.models.logic import Verdict
 from e_workbench.models.shared.fleet import Fleet
 from tests.unit.e_workbench.logic.conftest import FakeHost

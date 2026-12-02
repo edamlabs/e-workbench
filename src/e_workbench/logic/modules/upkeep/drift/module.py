@@ -7,13 +7,13 @@ is a human's call, since either side may be the wrong one.
 """
 
 import asyncio
-import tomllib
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Final
 
 from e_workbench.logic.modules.ports import ModulePort
+from e_workbench.logic.modules.upkeep.drift.models import CargoDrift, IdentityDrift, PyprojectDrift
 from e_workbench.models.logic import Verdict
 from e_workbench.models.shared.fleet import Fleet
 from e_workbench.models.shared.report import FindingReport, Report
@@ -22,17 +22,10 @@ from e_workbench.ports.providers.http import HostPort
 MODULE: Final = "drift"
 FIELDS: Final = ("kind", "family")
 ### Manifest → where its EDamLabs table lives; the first manifest declaring one wins, in this order.
-MANIFESTS: Final[Mapping[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]]] = MappingProxyType(
+MANIFESTS: Final[Mapping[str, tuple[str, Callable[[str], IdentityDrift]]]] = MappingProxyType(
     {
-        "pyproject.toml": ("pyproject.toml [tool.edamlabs]", lambda doc: doc.get("tool", {}).get("edamlabs", {})),
-        "Cargo.toml": (
-            "Cargo.toml [package.metadata.edamlabs]",
-            lambda doc: (
-                doc.get("package", {}).get("metadata", {}).get("edamlabs")
-                or doc.get("workspace", {}).get("metadata", {}).get("edamlabs")
-                or {}
-            ),
-        ),
+        "pyproject.toml": ("pyproject.toml [tool.edamlabs]", PyprojectDrift.read),
+        "Cargo.toml": ("Cargo.toml [package.metadata.edamlabs]", CargoDrift.read),
     }
 )
 
@@ -48,16 +41,16 @@ class DriftModule(ModulePort):
 
     ##### PRIVATE #####
 
-    async def _run_declared(self, repo: str) -> tuple[str, dict[str, Any]]:
+    async def _run_declared(self, repo: str) -> tuple[str, IdentityDrift]:
         """Where the identity is (or should be) declared, and the declared table; empty when none declares it."""
         texts = await asyncio.gather(*(self._host.file(repo, name) for name in MANIFESTS))
         found = [
-            (MANIFESTS[name][0], MANIFESTS[name][1](tomllib.loads(text)))
+            (MANIFESTS[name][0], MANIFESTS[name][1](text))
             for name, text in zip(MANIFESTS, texts, strict=True)
             if text is not None
         ]
-        default = (found[0][0], {}) if found else (MANIFESTS["pyproject.toml"][0], {})
-        return next((entry for entry in found if entry[1]), default)
+        default = (found[0][0], IdentityDrift()) if found else (MANIFESTS["pyproject.toml"][0], IdentityDrift())
+        return next((entry for entry in found if entry[1].declared), default)
 
     @staticmethod
     def _run_finding(field: str, declared: object, expected: str, where: str) -> FindingReport:
@@ -70,7 +63,7 @@ class DriftModule(ModulePort):
             case value:
                 verdict, detail = Verdict.ESCALATE, f"{where} says {field} = {value!r}, the fleet says {expected!r}"
         return FindingReport(
-            key=f"{MODULE}:identity:{field}",
+            key=FindingReport.key_of(MODULE, "identity", field),
             module=MODULE,
             subject="identity",
             check=field,
@@ -90,5 +83,7 @@ class DriftModule(ModulePort):
             repo=fleet.repo,
             module=MODULE,
             generated=self._now,
-            findings=tuple(self._run_finding(field, declared.get(field), expected[field], where) for field in FIELDS),
+            findings=tuple(
+                self._run_finding(field, declared.model_dump()[field], expected[field], where) for field in FIELDS
+            ),
         )
